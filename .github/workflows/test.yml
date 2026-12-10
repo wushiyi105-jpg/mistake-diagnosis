@@ -14,9 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.10", "3.12"]
+    env:
+      MISTAKE_DIAGNOSIS_SYNTHETIC_EVIDENCE: evidence/synthetic-http-evidence.json
+      MISTAKE_DIAGNOSIS_DB: build/mistake-diagnosis.sqlite3
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
@@ -25,8 +30,55 @@ jobs:
           pip install -e ".[dev]"
       - name: Lint
         run: ruff check .
-      - name: Test
+      - name: Compile
+        run: python -m compileall -q mistake_diagnosis
+      - name: Tests
         run: pytest -q --junitxml=junit.xml
+      - name: Verify synthetic evidence
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("evidence/synthetic-http-evidence.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          assert data["synthetic"] is True
+          assert data["model_run_status"] == "model_validated"
+          assert data["http_requests"] == 1
+          assert data["gate_passed"] is True
+          assert data["gate_checks"] == 21
+          counts = data["counts"]
+          assert counts["records"] == 34
+          assert counts["wrong"] == 19
+          assert counts["correct"] == 15
+          assert counts["error_rate_pct"] == "55.9"
+          assert counts["knowledge_points"] == 7
+          assert counts["problems"] == 9
+          assert counts["blocking"] == 8
+          assert counts["reminders"] == 1
+          assert counts["weak_points"] == 3
+          assert counts["by_code"] == {
+              "B-WEAK-KP": 3, "B-CAUSE-CLUSTER": 1, "B-STREAK": 1,
+              "B-TYPE-GAP": 2, "B-TREND-UP": 1, "R-BLIND-SPOT": 1,
+          }
+          kp = {row["kp"]: row for row in data["knowledge_points"]}
+          assert kp["K3"]["rate_pct"] == "85.7" and kp["K3"]["weak"] is True
+          assert kp["K1"]["rate_pct"] == "62.5" and kp["K1"]["weak"] is True
+          assert kp["K6"]["attempts"] == 3 and kp["K6"]["weak"] is False
+          types = {row["type"]: row for row in data["types"]}
+          assert types["解答"]["gap"] is True and types["解答"]["rate_pct"] == "66.7"
+          causes = {row["cause_code"]: row for row in data["causes"]}
+          assert causes["C-SIGN"]["count"] == 6 and causes["C-SIGN"]["share_pct"] == "31.6"
+          assert data["trend"]["regressed"] is True and data["trend"]["delta_pp"] == 41.2
+          assert data["weaknesses"] == 3
+          assert data["plan_sessions"] == 3
+          assert data["plan_minutes"] == 90
+          assert data["review_id"].startswith("MD-")
+          assert len(data["input_sha256"]) == 64
+          assert len(data["facts_sha256"]) == 64
+          assert len(data["final_sha256"]) == 64
+          assert data["sheet_bytes"] > 3000
+          print("evidence ok", data["final_sha256"])
+          PY
       - name: Upload JUnit
         if: always()
         uses: actions/upload-artifact@v4
@@ -34,3 +86,15 @@ jobs:
           name: junit-${{ matrix.python-version }}
           path: junit.xml
           if-no-files-found: warn
+      - name: Upload synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-evidence-${{ matrix.python-version }}
+          path: evidence/synthetic-http-evidence.json
+          if-no-files-found: warn
+      - name: Doctor
+        run: python -m mistake_diagnosis doctor
+      - name: Summary
+        if: always()
+        run: echo "mistake-diagnosis matrix ${{ matrix.python-version }} finished"

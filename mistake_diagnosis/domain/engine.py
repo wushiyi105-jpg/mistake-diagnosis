@@ -1,18 +1,58 @@
-"""Deterministic validation and stage-A draft shell for mistake_diagnosis."""
+"""Case validation, model run, gating, assembly and persistence orchestration."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from mistake_diagnosis.domain.facts import FactsError
+from mistake_diagnosis.domain.facts import build_facts as _build_facts
+from mistake_diagnosis.domain.gate import check_output
+from mistake_diagnosis.domain.model import (
+    HttpTransport,
+    ModelConfig,
+    ModelOutputError,
+    build_messages,
+    parse_output,
+)
+from mistake_diagnosis.domain.render import render_sheet
+from mistake_diagnosis.domain.spec import ARTIFACT_KIND, MODEL_TASK, OUTPUT_KEYS
+from mistake_diagnosis.domain.store import Store
+
 REQUIRED_FIELDS = ("case_id", "title", "context", "facts", "sources")
-ARTIFACT_KIND = "错因画像与练习计划"
-MODEL_TASK = "对错误步骤和分布提出薄弱点归因及专项练习路径"
 
 
 class CaseValidationError(ValueError):
     """Raised when an input case misses required facts or sources."""
+
+
+class ReviewNotFound(LookupError):
+    """Raised when a review id is unknown."""
+
+
+class ConfirmedVersionError(RuntimeError):
+    """Raised when a confirmed version is edited again."""
+
+
+class EditsRejected(ValueError):
+    """Raised when an edit patch touches unknown keys or breaks the schema."""
+
+
+class GateFailure(RuntimeError):
+    """Raised when the model output fails the deterministic gates."""
+
+    def __init__(self, gate: dict[str, Any], review_id: str = "") -> None:
+        self.gate = gate
+        self.review_id = review_id
+        failed = ", ".join(gate["failed"]) or "unknown"
+        super().__init__(f"gate failed: {failed}")
+
+
+class TamperError(RuntimeError):
+    """Raised when stored payload no longer matches its digest."""
 
 
 def load_case(path: Path) -> dict[str, Any]:
@@ -52,6 +92,11 @@ def canonical_digest(case: dict[str, Any]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def digest_of(payload: Any) -> str:
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def build_draft(case: dict[str, Any]) -> dict[str, Any]:
     validate_case(case)
     facts = case["facts"]
@@ -59,22 +104,190 @@ def build_draft(case: dict[str, Any]) -> dict[str, Any]:
         {"name": item["name"].strip(), "version": item["version"].strip()}
         for item in case["sources"]
     ]
+    summary: dict[str, Any] = {
+        "fact_groups": len(facts),
+        "source_count": len(source_refs),
+        "source_versions": sorted({item["version"] for item in source_refs}),
+    }
+    try:
+        counted = _build_facts(case)
+    except FactsError:
+        counted = None
+    if counted is not None:
+        summary.update(
+            {
+                "records": counted["counts"]["records"],
+                "wrong": counted["counts"]["wrong"],
+                "error_rate_pct": counted["counts"]["error_rate_pct"],
+                "knowledge_points": counted["counts"]["knowledge_points"],
+                "blocking": counted["counts"]["blocking"],
+            }
+        )
     return {
-        "schema_version": "0.1",
+        "schema_version": "0.2",
         "case_id": case["case_id"].strip(),
         "status": "model_pending",
         "stage": "bootstrap",
         "artifact_kind": ARTIFACT_KIND,
         "model_task": MODEL_TASK,
         "input_sha256": canonical_digest(case),
-        "hard_fact_summary": {
-            "fact_groups": len(facts),
-            "source_count": len(source_refs),
-            "source_versions": sorted({item["version"] for item in source_refs}),
-        },
+        "hard_fact_summary": summary,
         "source_refs": source_refs,
         "notice": (
             "阶段 A 仅完成输入校验与草稿壳；正式结果必须由运行时模型基于上述事实和来源生成，"
             "并经 schema、数字与引用校验后由用户确认保存。"
         ),
     }
+
+
+def build_facts(case: dict[str, Any]) -> dict[str, Any]:
+    validate_case(case)
+    return _build_facts(case)
+
+
+def assemble(
+    case: dict[str, Any],
+    facts: dict[str, Any],
+    output: dict[str, Any],
+    gate: dict[str, Any],
+    version: int,
+    status: str,
+) -> dict[str, Any]:
+    input_sha = canonical_digest(case)
+    facts_sha = digest_of(facts)
+    final_sha = digest_of(
+        {
+            "input": input_sha,
+            "facts": facts_sha,
+            "output": output,
+            "gate": {"passed": gate["passed"], "failed": gate["failed"]},
+        }
+    )
+    digests = {
+        "input_sha256": input_sha,
+        "facts_sha256": facts_sha,
+        "final_sha256": final_sha,
+        "review_id": "MD-" + final_sha[:12].upper(),
+    }
+    markdown = render_sheet(case, facts, output, gate, digests)
+    record = {
+        "review_id": digests["review_id"],
+        "case_id": case["case_id"].strip(),
+        "input_sha256": input_sha,
+        "version": version,
+        "status": status,
+        "total": facts["counts"]["records"],
+        "blocking": facts["counts"]["blocking"],
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "payload": {
+            "case": case,
+            "facts": facts,
+            "output": output,
+            "gate": gate,
+            "digests": digests,
+        },
+    }
+    return {
+        "case": case,
+        "facts": facts,
+        "output": output,
+        "gate": gate,
+        "markdown": markdown,
+        "markdown_sha256": hashlib.sha256(markdown.encode("utf-8")).hexdigest(),
+        "digests": digests,
+        "record": record,
+        "version": version,
+        "status": status,
+    }
+
+
+def _store_result(result: dict[str, Any], store: Store, edits: list[Any] | None = None) -> None:
+    store.upsert(result["record"], result["markdown"], edits or [])
+
+
+def run_diagnosis(
+    case: dict[str, Any],
+    transport: HttpTransport | None = None,
+    store: Store | None = None,
+    config: ModelConfig | None = None,
+) -> dict[str, Any]:
+    validate_case(case)
+    facts = _build_facts(case)
+    if transport is None:
+        config = config or ModelConfig.from_env()
+        transport = HttpTransport(config)
+    raw = transport.complete(build_messages(facts))
+    output = parse_output(raw)
+    gate = check_output(output, facts)
+    store = store or Store()
+    version = store.next_version(case["case_id"].strip(), canonical_digest(case))
+    status = "model_validated" if gate["passed"] else "gate_failed"
+    result = assemble(case, facts, output, gate, version, status)
+    _store_result(result, store)
+    result["http_requests"] = transport.requests
+    if not gate["passed"]:
+        raise GateFailure(gate, result["digests"]["review_id"])
+    return result
+
+
+def apply_edits(
+    review_id: str, patch: dict[str, Any], store: Store | None = None
+) -> dict[str, Any]:
+    store = store or Store()
+    stored = store.get(review_id)
+    if stored is None:
+        raise ReviewNotFound(review_id)
+    if stored["status"] == "confirmed":
+        raise ConfirmedVersionError("confirmed version cannot be edited")
+    if not isinstance(patch, dict) or not patch:
+        raise EditsRejected("patch must be a non-empty object")
+    unknown = sorted(set(patch) - set(OUTPUT_KEYS))
+    if unknown:
+        raise EditsRejected(f"unknown edit keys: {unknown}")
+    output = copy.deepcopy(stored["payload"]["output"])
+    output.update(patch)
+    try:
+        output = parse_output(output)
+    except ModelOutputError as exc:
+        raise EditsRejected(str(exc)) from exc
+    case = stored["payload"]["case"]
+    facts = stored["payload"]["facts"]
+    gate = check_output(output, facts)
+    version = store.next_version(stored["case_id"], stored["input_sha256"])
+    result = assemble(case, facts, output, gate, version, "edited")
+    stamp = {"at": result["record"]["updated_at"], "keys": sorted(patch)}
+    edits = stored["edits"] + [stamp]
+    _store_result(result, store, edits)
+    result["edits"] = edits
+    if not gate["passed"]:
+        raise GateFailure(gate, result["digests"]["review_id"])
+    return result
+
+
+def confirm_diagnosis(review_id: str, store: Store | None = None) -> dict[str, Any]:
+    store = store or Store()
+    stored = store.get(review_id)
+    if stored is None:
+        raise ReviewNotFound(review_id)
+    payload = stored["payload"]
+    recomputed = digest_of(
+        {
+            "input": payload["digests"]["input_sha256"],
+            "facts": payload["digests"]["facts_sha256"],
+            "output": payload["output"],
+            "gate": {
+                "passed": payload["gate"]["passed"],
+                "failed": payload["gate"]["failed"],
+            },
+        }
+    )
+    if recomputed != payload["digests"]["final_sha256"]:
+        raise TamperError("stored payload does not match its digest")
+    if stored["status"] == "confirmed":
+        return stored
+    record = dict(stored)
+    record["status"] = "confirmed"
+    store.upsert(record, stored["markdown"], stored["edits"])
+    confirmed = store.get(review_id)
+    assert confirmed is not None
+    return confirmed

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ record.review_id }} · 错题诊断</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+           background: #f5f7fb; color: #172033; }
+    main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 64px; }
+    .card { background: #fff; border: 1px solid #dbe2ef; border-radius: 18px;
+            padding: 26px; box-shadow: 0 12px 32px rgba(24, 39, 75, .06); }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    h2 { margin: 30px 0 10px; font-size: 19px; }
+    p { line-height: 1.75; color: #46536a; }
+    code { background: #f2f4f8; padding: 2px 6px; border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #e8edf5; vertical-align: top; }
+    th { color: #5a6b88; }
+    .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 13px; color: #5a6b88; }
+    .chip { background: #f2f6ff; border-radius: 999px; padding: 4px 10px; }
+    .ok { color: #1d7a44; }
+    .bad { color: #b3261e; }
+    pre { background: #0f172a; color: #e6edf7; padding: 18px; border-radius: 14px;
+          overflow-x: auto; font-size: 12.5px; line-height: 1.6; }
+    a { color: #2456b6; text-decoration: none; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="/">← 返回工作台</a></p>
+  <section class="card">
+    <h1>{{ record.review_id }}<span style="font-size:14px;color:#5a6b88"> · v{{ record.version }} · {{ record.status }}</span></h1>
+    <div class="meta">
+      <span class="chip">作答 {{ facts.counts.records }} 次</span>
+      <span class="chip">错 {{ facts.counts.wrong }} 题</span>
+      <span class="chip">错误率 {{ facts.counts.error_rate_pct }}%</span>
+      <span class="chip">阻断 {{ facts.counts.blocking }} 条</span>
+      <span class="chip">门禁 {{ gate.checks_count }} 项 {{ '全部通过' if gate.passed else '未通过' }}</span>
+    </div>
+    <h2>画像综述</h2>
+    <p>{{ output.summary }}</p>
+    <p>{{ facts.student.grade }} · {{ facts.student.subject }} · {{ facts.curriculum }} · {{ facts.window.start }} ~ {{ facts.window.end }}</p>
+  </section>
+
+  <h2>薄弱点归因</h2>
+  <section class="card">
+    <table>
+      <thead><tr><th>知识点</th><th>错因</th><th>严重度</th><th>说明</th><th>证据</th></tr></thead>
+      <tbody>
+      {% for item in output.weaknesses %}
+      <tr>
+        <td>{{ item.kp }}</td>
+        <td>{{ causes.get(item.cause, item.cause) }}</td>
+        <td>{{ item.severity }}</td>
+        <td>{{ item.explanation }}</td>
+        <td>{{ item.evidence | join('、') }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <h2>专项练习计划</h2>
+  <section class="card">
+    <table>
+      <thead><tr><th>讲次</th><th>知识点</th><th>重点</th><th>练法</th><th>分钟</th></tr></thead>
+      <tbody>
+      {% for item in output.plan %}
+      <tr>
+        <td>{{ item.session_no }}</td>
+        <td>{{ item.kp }}</td>
+        <td>{{ item.focus }}</td>
+        <td>{{ item.drill }}</td>
+        <td>{{ item.minutes }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <h2>门禁明细</h2>
+  <section class="card">
+    <table>
+      <thead><tr><th>编号</th><th>检查</th><th>结果</th><th>说明</th></tr></thead>
+      <tbody>
+      {% for check in gate.checks %}
+      <tr>
+        <td>{{ check.id }}</td>
+        <td>{{ check.name }}</td>
+        <td class="{{ 'ok' if check.ok else 'bad' }}">{{ '通过' if check.ok else '失败' }}</td>
+        <td>{{ check.detail }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <h2>摘要</h2>
+  <section class="card">
+    <p>输入 <code>{{ digests.input_sha256 }}</code></p>
+    <p>事实 <code>{{ digests.facts_sha256 }}</code></p>
+    <p>成稿 <code>{{ digests.final_sha256 }}</code></p>
+  </section>
+
+  <h2>Markdown 成稿</h2>
+  <pre>{{ record.markdown }}</pre>
+</main>
+</body>
+</html>

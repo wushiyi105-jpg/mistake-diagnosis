@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mistake_diagnosis"
-version = "0.1.0"
+version = "0.2.0"
 description = "错题诊断：重「归因」非「出题」"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Dazhao" }]
+authors = [{ name = "大钊 · 17382987315" }]
 dependencies = [
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
@@ -30,6 +30,13 @@ mistake_diagnosis = "mistake_diagnosis.iface.cli:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["mistake_diagnosis"]
+
+[tool.hatch.build.targets.sdist]
+include = ["mistake_diagnosis", "examples", "tests", "README.md", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
