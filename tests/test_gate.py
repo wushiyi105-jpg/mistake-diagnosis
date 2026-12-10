@@ -87,7 +87,7 @@ def test_rate_mismatch_fails_consistency(facts: dict[str, Any], output: dict[str
 
 
 def test_correct_question_as_evidence_fails(facts: dict[str, Any], output: dict[str, Any]) -> None:
-    clone = mutant(output, lambda item: item["weaknesses"][0].__setitem__("evidence", ["Q027"]))
+    clone = mutant(output, lambda item: item["weaknesses"][0].__setitem__("evidence", ["Q028"]))
     assert "G4-1" in failed_ids(facts, clone)
 
 
