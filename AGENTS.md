@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓属于 `next40-20261210`，任务 ID `next40-19-cuoti-20261210`。
+本仓属于 `next40-20261210`，任务 ID `next40-19-mistake-diagnosis-20261210`。
 
 ## 必读
 
@@ -10,8 +10,8 @@
 
 ## 工程入口
 
-- CLI：`python -m cuoti intake --input examples/cuoti-case.json`
-- Web：`uvicorn cuoti.iface.web:app`
+- CLI：`python -m mistake_diagnosis intake --input examples/mistake-diagnosis-case.json`
+- Web：`uvicorn mistake_diagnosis.iface.web:app`
 - 测试：`pytest -q`
 - 静态检查：`ruff check .`
 

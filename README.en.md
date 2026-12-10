@@ -20,8 +20,8 @@ The model performs semantic judgement, evidence selection, attribution, routing,
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-python -m cuoti intake --input examples/cuoti-case.json --out draft.json
-uvicorn cuoti.iface.web:app --reload
+python -m mistake_diagnosis intake --input examples/mistake-diagnosis-case.json --out draft.json
+uvicorn mistake_diagnosis.iface.web:app --reload
 ```
 
 ## Author

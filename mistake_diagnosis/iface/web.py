@@ -1,4 +1,4 @@
-"""FastAPI entry point for cuoti."""
+"""FastAPI entry point for mistake_diagnosis."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,8 +8,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from cuoti import __version__
-from cuoti.domain.engine import CaseValidationError, build_draft
+from mistake_diagnosis import __version__
+from mistake_diagnosis.domain.engine import CaseValidationError, build_draft
 
 app = FastAPI(title="错题诊断", version=__version__)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))

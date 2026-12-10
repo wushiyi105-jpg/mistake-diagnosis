@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "cuoti"
+name = "mistake_diagnosis"
 version = "0.1.0"
 description = "错题诊断：重「归因」非「出题」"
 readme = "README.md"
@@ -26,10 +26,10 @@ dev = [
 ]
 
 [project.scripts]
-cuoti = "cuoti.iface.cli:app"
+mistake_diagnosis = "mistake_diagnosis.iface.cli:app"
 
 [tool.hatch.build.targets.wheel]
-packages = ["cuoti"]
+packages = ["mistake_diagnosis"]
 
 [tool.ruff]
 line-length = 100
@@ -39,4 +39,4 @@ target-version = "py310"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["cuoti"]
+known-first-party = ["mistake_diagnosis"]
