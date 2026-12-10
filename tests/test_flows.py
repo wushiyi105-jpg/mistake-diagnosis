@@ -253,6 +253,7 @@ def test_synthetic_http_evidence(
                 "type": row["type"],
                 "attempts": row["attempts"],
                 "errors": row["errors"],
+                "rate_pct": row["rate_pct"],
                 "gap": row["gap"],
             }
             for row in facts["types"]
