@@ -1,4 +1,5 @@
 """FastAPI entry point for mistake_diagnosis."""
+
 from __future__ import annotations
 
 import json
@@ -7,9 +8,16 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from mistake_diagnosis import __version__
+from mistake_diagnosis.domain.ai_settings import (
+    clear_key,
+    probe_saved,
+    save_settings,
+    settings_view,
+)
 from mistake_diagnosis.domain.engine import (
     CaseValidationError,
     ConfirmedVersionError,
@@ -20,19 +28,30 @@ from mistake_diagnosis.domain.engine import (
     apply_edits,
     build_draft,
     confirm_diagnosis,
+    run_agent_diagnosis,
     run_diagnosis,
 )
 from mistake_diagnosis.domain.facts import FactsError
 from mistake_diagnosis.domain.model import ModelConfigError, ModelOutputError
+from mistake_diagnosis.domain.plan import PlanError
 from mistake_diagnosis.domain.spec import CAUSES, GATE_CHECKS
-from mistake_diagnosis.domain.store import Store
+from mistake_diagnosis.domain.store import Store, db_path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
+TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+STATIC = Path(__file__).resolve().parents[1] / "static"
 app = FastAPI(title="错题诊断", version=__version__)
-templates = Jinja2Templates(directory=str(ROOT / "templates"))
+app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+templates = Jinja2Templates(directory=str(TEMPLATES))
+
+
+def _page(request: Request, name: str, title: str, **extra: Any) -> HTMLResponse:
+    context = {"request": request, "title": title, "version": __version__, **extra}
+    return templates.TemplateResponse(request=request, name=name, context=context)
 
 
 def _record_json(record: dict[str, Any]) -> dict[str, Any]:
+    plan = record["payload"].get("agent_plan")
     return {
         "review_id": record["review_id"],
         "case_id": record["case_id"],
@@ -45,29 +64,61 @@ def _record_json(record: dict[str, Any]) -> dict[str, Any]:
         "output": record["payload"]["output"],
         "gate": record["payload"]["gate"],
         "facts": record["payload"]["facts"],
+        "agent_plan": plan,
         "markdown": record["markdown"],
     }
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request) -> HTMLResponse:
+def landing(request: Request) -> HTMLResponse:
     store = Store()
-    records = store.list_reviews()
-    summary = store.summary()
-    return templates.TemplateResponse(
-        request=request,
-        name="index.html",
-        context={
-            "title": "错题诊断",
-            "difference": "重「归因」非「出题」",
-            "model_task": "对错误步骤和分布提出薄弱点归因及专项练习路径",
-            "artifact": "错因画像与练习计划",
-            "summary": summary,
-            "records": records,
-            "gate_checks": GATE_CHECKS,
-            "causes": CAUSES,
-        },
+    return _page(
+        request,
+        "landing.html",
+        "错题诊断",
+        summary=store.summary(),
+        records=store.list_reviews()[:6],
+        gate_checks=GATE_CHECKS,
+        causes=CAUSES,
     )
+
+
+@app.get("/workbench", response_class=HTMLResponse)
+def workbench(request: Request) -> HTMLResponse:
+    return _page(request, "workbench.html", "工作台 · 错题诊断")
+
+
+@app.get("/method", response_class=HTMLResponse)
+def method(request: Request) -> HTMLResponse:
+    return _page(
+        request,
+        "method.html",
+        "方法 · 错题诊断",
+        gate_checks=GATE_CHECKS,
+        causes=CAUSES,
+    )
+
+
+@app.get("/assistant", response_class=HTMLResponse)
+def assistant(request: Request) -> HTMLResponse:
+    return _page(request, "assistant.html", "模型助手 · 错题诊断")
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request) -> HTMLResponse:
+    return _page(request, "settings.html", "设置 · 错题诊断")
+
+
+@app.get("/about", response_class=HTMLResponse)
+def about(request: Request) -> HTMLResponse:
+    return _page(request, "about.html", "可靠性 · 错题诊断", gate_checks=GATE_CHECKS)
+
+
+@app.get("/reviews/{review_id}", response_class=HTMLResponse)
+def review_page(request: Request, review_id: str) -> HTMLResponse:
+    if Store().get(review_id) is None:
+        raise HTTPException(status_code=404, detail="review not found")
+    return _page(request, "detail.html", "诊断稿详情", review_id=review_id)
 
 
 @app.post("/intake")
@@ -109,6 +160,44 @@ def create_diagnosis(case: dict[str, Any]) -> JSONResponse:
     )
 
 
+@app.post("/agent/diagnoses")
+def create_agent_diagnosis(case: dict[str, Any]) -> JSONResponse:
+    try:
+        result = run_agent_diagnosis(case, store=Store())
+    except (CaseValidationError, FactsError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ModelConfigError as exc:
+        raise HTTPException(status_code=502, detail=f"model not configured: {exc}") from exc
+    except ModelOutputError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except PlanError as exc:
+        raise HTTPException(
+            status_code=409, detail={"message": "plan rejected", "error": str(exc)}
+        ) from exc
+    except GateFailure as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": "gate failed", "failed": exc.gate["failed"]},
+        ) from exc
+    plan = result["record"]["payload"].get("agent_plan") or {}
+    return JSONResponse(
+        {
+            "review_id": result["digests"]["review_id"],
+            "status": result["status"],
+            "version": result["version"],
+            "gate": result["gate"],
+            "digests": result["digests"],
+            "facts": {"counts": result["facts"]["counts"]},
+            "agent_plan": {
+                "tool_calls": plan.get("tool_calls"),
+                "step_count": plan.get("step_count"),
+                "tools": plan.get("tools", []),
+            },
+            "markdown": result["markdown"],
+        }
+    )
+
+
 @app.get("/diagnoses")
 def list_diagnoses() -> dict[str, Any]:
     store = Store()
@@ -137,6 +226,7 @@ def diagnosis_card(request: Request, review_id: str) -> HTMLResponse:
         name="card.html",
         context={
             "title": "诊断详情",
+            "version": __version__,
             "record": record,
             "output": payload["output"],
             "facts": payload["facts"],
@@ -168,11 +258,7 @@ def edit_diagnosis(review_id: str, patch: dict[str, Any]) -> dict[str, Any]:
     except GateFailure as exc:
         raise HTTPException(
             status_code=422,
-            detail={
-                "message": "gate failed",
-                "failed": exc.gate["failed"],
-                "review_id": exc.review_id,
-            },
+            detail={"message": "gate failed", "failed": exc.gate["failed"]},
         ) from exc
     return {
         "review_id": result["digests"]["review_id"],
@@ -197,6 +283,46 @@ def confirm(review_id: str) -> dict[str, Any]:
         "status": record["status"],
         "digests": record["payload"]["digests"],
     }
+
+
+@app.get("/api/settings")
+def get_settings() -> dict[str, Any]:
+    return {"database": str(db_path()), "settings": settings_view()}
+
+
+@app.post("/api/settings")
+def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        settings = save_settings(
+            str(payload.get("base_url", "")),
+            str(payload.get("model", "")),
+            payload.get("api_key"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    probe: dict[str, Any] | None = None
+    try:
+        probe = probe_saved()
+    except ModelConfigError as exc:
+        probe = {"status": "failed", "detail": str(exc)}
+    except ModelOutputError as exc:
+        probe = {"status": "failed", "detail": str(exc)}
+    return {"database": str(db_path()), "settings": settings, "probe": probe}
+
+
+@app.post("/api/settings/probe")
+def probe_settings() -> dict[str, Any]:
+    try:
+        return probe_saved()
+    except ModelConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ModelOutputError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.delete("/api/settings")
+def delete_settings_key() -> dict[str, Any]:
+    return {"settings": clear_key()}
 
 
 @app.get("/sample")

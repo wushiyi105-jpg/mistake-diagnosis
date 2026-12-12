@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 - 2026-12-12
+
+- 阶段 C：tool-or-final 证据规划，7 个只读工具、最多 5 步、final 前必须有成功取证。
+- 计划摘要（轨迹、工具、观察 SHA）纳入终稿摘要；确认时逐工具重放并重跑 21 项门禁。
+- BYOK：单行 SQLite 封印密钥、末四位掩码、数据库优先、验活与清除；Web 与 CLI 共用。
+- 七页 UI（落地、工作台、详情、方法、助手、设置、可靠性），`POST /agent/diagnoses` 与设置 API。
+- CLI 新增 `agent` 与 `settings-show/set/clear/probe`；测试新增 9 例 agent/BYOK，共 73 例。
+- 9 张整页截图与 PAGES / SELF_CHECK 文档。
+
 ## 0.2.0 - 2026-12-11
 
 - 运行时模型参与核心任务：一次 HTTP 调用产出综述、薄弱点归因、练习计划、错因分布、优先级与复测检查点。

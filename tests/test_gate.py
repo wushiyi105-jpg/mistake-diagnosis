@@ -1,4 +1,5 @@
 """Gate tests: every mutant must fail on the expected check id."""
+
 from __future__ import annotations
 
 import copy
@@ -165,13 +166,11 @@ def test_weak_point_without_practice_fails(facts: dict[str, Any], output: dict[s
     assert "G2-3" in failed_ids(facts, mutant(output, change))
 
 
-
 def test_forbidden_phrase_fails(facts: dict[str, Any], output: dict[str, Any]) -> None:
     def change(item: dict[str, Any]) -> None:
         item["plan"][0]["drill"] = "多刷题就行，解答题与填空题各 4 题"
 
     assert "G7-1" in failed_ids(facts, mutant(output, change))
-
 
 
 def test_missing_action_word_fails(facts: dict[str, Any], output: dict[str, Any]) -> None:

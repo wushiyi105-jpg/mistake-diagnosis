@@ -1,4 +1,5 @@
 """Runtime LLM transport and output parsing for mistake_diagnosis."""
+
 from __future__ import annotations
 
 import json
@@ -197,3 +198,107 @@ def parse_output(payload: Any) -> dict[str, Any]:
     if not isinstance(payload["summary"], str) or not payload["summary"].strip():
         raise ModelOutputError("summary must be a non-empty string")
     return payload
+
+
+PLANNER_SYSTEM = """你是学科错题诊断规划器。
+必须遵循 tool-or-final 协议，每次只输出一个 JSON 对象。
+允许两种动作，键集必须精确匹配：
+1. 查证据：{"action":"tool","tool":"工具名","args":{...},"reason":"为什么现在查它"}
+2. 收口：{"action":"final","output":{六个正式键},"reason":"为什么证据已足够"}
+
+规则：
+- 最多 5 步；final 之前必须至少成功调用一个只读工具，不能凭记忆直接收口。
+- 工具只读，返回作答/错题/错误率、知识点、题型、错因、趋势与问题；不得要求修改这些事实。
+- final output 必须与单次诊断任务同一 schema，且只能基于工具实际返回的证据。
+- 不得改写百分比与计数，不得自造错因码，不得出新题，不得建议忽略阻断问题。
+- 只输出 JSON，不要 Markdown 代码块，不要解释文本。
+
+final output 固定六键：
+{
+  "summary": "120-400 字综述（共 N 次作答、错 N 题、整体错误率 X%）",
+  "weaknesses": [{"kp": "K3", "cause": "C-SIGN", "explanation": "40-220 字",
+                  "evidence": ["Q01"], "severity": "高"}],
+  "plan": [{"session_no": 1, "kp": "K3", "focus": "第 1 讲：…限时 30 分钟",
+            "drill": "练什么、练几题", "minutes": 30}],
+  "priorities": ["K3"],
+  "causes": [{"cause_code": "C-SIGN", "description": "错因说明",
+              "share_note": "占错题 6 处"}],
+  "checkpoints": ["两周后 K3 限时 10 题错误率降到 20%"]
+}"""
+
+
+def chat_json(
+    messages: list[dict[str, str]],
+    config: ModelConfig | None = None,
+    transport: HttpTransport | None = None,
+) -> dict[str, Any]:
+    """One model decision through the same explicit failure path."""
+    cfg = config or ModelConfig.from_env()
+    client = transport or HttpTransport(cfg)
+    return client.complete(messages)
+
+
+def planner_messages(
+    case: dict[str, Any],
+    facts: dict[str, Any],
+    state: dict[str, Any],
+    trace: list[dict[str, Any]],
+) -> list[dict[str, str]]:
+    history = [
+        {
+            "step": item.get("step"),
+            "action": item.get("action"),
+            "tool": item.get("tool"),
+            "args": item.get("args"),
+            "reason": item.get("reason"),
+            "ok": item.get("ok"),
+            "observation": item.get("observation"),
+            "observation_sha256": item.get("observation_sha256"),
+            "error": item.get("error"),
+        }
+        for item in trace
+        if item.get("action") == "tool"
+    ]
+    payload = {
+        "case_id": case["case_id"],
+        "context": case["context"],
+        "step": state["step"],
+        "tools": state["tools"],
+        "facts": {
+            "student": facts["student"],
+            "curriculum": facts["curriculum"],
+            "window": facts["window"],
+            "counts": facts["counts"],
+            "knowledge_points": facts["knowledge_points"],
+            "types": facts["types"],
+            "causes": facts["causes"],
+            "trend": facts["trend"],
+            "problems": facts["problems"],
+        },
+        "previous_steps": history,
+    }
+    return [
+        {"role": "system", "content": PLANNER_SYSTEM},
+        {
+            "role": "user",
+            "content": (
+                "以下为唯一证据。请决定下一步：查一个工具，或证据足够时输出 final。\n"
+                + json.dumps(payload, ensure_ascii=False, sort_keys=True)
+            ),
+        },
+    ]
+
+
+def probe_model(
+    config: ModelConfig | None = None,
+    transport: HttpTransport | None = None,
+) -> dict[str, Any]:
+    cfg = config or ModelConfig.from_env()
+    data = chat_json(
+        [{"role": "user", "content": '只输出一个 JSON 对象：{"ok": true}'}],
+        config=cfg,
+        transport=transport,
+    )
+    if data.get("ok") is not True:
+        raise ModelOutputError("探测响应缺少 ok=true")
+    return {"status": "ok", "model": cfg.model, "base_url": cfg.base_url}

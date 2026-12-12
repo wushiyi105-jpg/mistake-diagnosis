@@ -1,4 +1,5 @@
 """Fixed vocabulary, thresholds and gates metadata for mistake_diagnosis."""
+
 from __future__ import annotations
 
 ARTIFACT_KIND = "错因画像与练习计划"

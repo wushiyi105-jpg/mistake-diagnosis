@@ -1,9 +1,11 @@
 """Case validation, model run, gating, assembly and persistence orchestration."""
+
 from __future__ import annotations
 
 import copy
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,16 @@ from mistake_diagnosis.domain.model import (
     ModelConfig,
     ModelOutputError,
     build_messages,
+    chat_json,
     parse_output,
+    planner_messages,
+)
+from mistake_diagnosis.domain.plan import (
+    PlanError,
+    explain_trace,
+    plan_summary,
+    replay_tools,
+    run_plan,
 )
 from mistake_diagnosis.domain.render import render_sheet
 from mistake_diagnosis.domain.spec import ARTIFACT_KIND, MODEL_TASK, OUTPUT_KEYS
@@ -152,13 +163,16 @@ def assemble(
     gate: dict[str, Any],
     version: int,
     status: str,
+    plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     input_sha = canonical_digest(case)
     facts_sha = digest_of(facts)
+    plan_sha = digest_of(plan) if plan is not None else ""
     final_sha = digest_of(
         {
             "input": input_sha,
             "facts": facts_sha,
+            "plan": plan_sha,
             "output": output,
             "gate": {"passed": gate["passed"], "failed": gate["failed"]},
         }
@@ -167,6 +181,7 @@ def assemble(
         "input_sha256": input_sha,
         "facts_sha256": facts_sha,
         "final_sha256": final_sha,
+        "plan_sha256": plan_sha,
         "review_id": "MD-" + final_sha[:12].upper(),
     }
     markdown = render_sheet(case, facts, output, gate, digests)
@@ -185,6 +200,7 @@ def assemble(
             "output": output,
             "gate": gate,
             "digests": digests,
+            "agent_plan": plan,
         },
     }
     return {
@@ -230,6 +246,79 @@ def run_diagnosis(
     return result
 
 
+def planner_decider(
+    case: dict[str, Any],
+    facts: dict[str, Any],
+    config: ModelConfig | None = None,
+    transport: HttpTransport | None = None,
+) -> tuple[Any, dict[str, int]]:
+    """Return a tool-or-final callback and a mutable request counter."""
+    cfg = config or (getattr(transport, "config", None) if transport else None)
+    cfg = cfg or ModelConfig.from_env()
+    client = transport or HttpTransport(cfg)
+    counters = {"requests": 0}
+
+    def decide(state: dict[str, Any], trace: list[dict[str, Any]]) -> dict[str, Any]:
+        counters["requests"] += 1
+        return chat_json(
+            planner_messages(case, facts, state, trace),
+            config=cfg,
+            transport=client,
+        )
+
+    return decide, counters
+
+
+def run_agent_diagnosis(
+    case: dict[str, Any],
+    transport: HttpTransport | None = None,
+    store: Store | None = None,
+    config: ModelConfig | None = None,
+) -> dict[str, Any]:
+    """Tool-or-final diagnosis: evidence tools first, then the gated plan."""
+    validate_case(case)
+    facts = _build_facts(case)
+    cfg = config or (getattr(transport, "config", None) if transport else None)
+    cfg = cfg or ModelConfig.from_env()
+    client = transport or HttpTransport(cfg)
+    decide, counters = planner_decider(case, facts, config=cfg, transport=client)
+    output, trace = run_plan(facts, case["sources"], decide)
+    output = parse_output(output)
+    gate = check_output(output, facts)
+    if not gate["passed"]:
+        raise GateFailure(gate)
+    plan = {
+        **plan_summary(trace),
+        "trace": trace,
+        "explanation": explain_trace(trace),
+    }
+    store = store or Store()
+    version = store.next_version(case["case_id"].strip(), canonical_digest(case))
+    result = assemble(case, facts, output, gate, version, "model_validated", plan=plan)
+    _store_result(result, store)
+    result["http_requests"] = counters["requests"]
+    evidence_path = os.environ.get("MISTAKE_DIAGNOSIS_AGENT_EVIDENCE", "").strip()
+    if evidence_path:
+        evidence = {
+            "model_run_status": result["status"],
+            "http_requests": counters["requests"],
+            "gate_checks": gate["checks_count"],
+            "review_id": result["digests"]["review_id"],
+            "plan_sha256": result["digests"]["plan_sha256"],
+            "final_sha256": result["digests"]["final_sha256"],
+            "tool_calls": result["record"]["payload"]["agent_plan"]["tool_calls"],
+            "step_count": result["record"]["payload"]["agent_plan"]["step_count"],
+            "tools": result["record"]["payload"]["agent_plan"]["tools"],
+            "trace": trace,
+        }
+        target = Path(evidence_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    return result
+
+
 def apply_edits(
     review_id: str, patch: dict[str, Any], store: Store | None = None
 ) -> dict[str, Any]:
@@ -254,7 +343,15 @@ def apply_edits(
     facts = stored["payload"]["facts"]
     gate = check_output(output, facts)
     version = store.next_version(stored["case_id"], stored["input_sha256"])
-    result = assemble(case, facts, output, gate, version, "edited")
+    result = assemble(
+        case,
+        facts,
+        output,
+        gate,
+        version,
+        "edited",
+        plan=stored["payload"].get("agent_plan"),
+    )
     stamp = {"at": result["record"]["updated_at"], "keys": sorted(patch)}
     edits = stored["edits"] + [stamp]
     _store_result(result, store, edits)
@@ -270,10 +367,25 @@ def confirm_diagnosis(review_id: str, store: Store | None = None) -> dict[str, A
     if stored is None:
         raise ReviewNotFound(review_id)
     payload = stored["payload"]
+    plan = payload.get("agent_plan")
+    case = payload["case"]
+    facts = _build_facts(case)
+    if digest_of(facts) != payload["digests"]["facts_sha256"]:
+        raise TamperError("stored facts do not match the case")
+    if plan is not None:
+        try:
+            replay_tools(facts, case["sources"], plan.get("trace", []))
+        except PlanError as exc:
+            raise TamperError(f"agent trace no longer reproduces: {exc}") from exc
+    gate = check_output(payload["output"], facts)
+    if not gate["passed"] or gate["failed"] != payload["gate"]["failed"]:
+        raise TamperError("stored gate result no longer reproduces")
+    plan_sha = digest_of(plan) if plan is not None else ""
     recomputed = digest_of(
         {
             "input": payload["digests"]["input_sha256"],
             "facts": payload["digests"]["facts_sha256"],
+            "plan": plan_sha,
             "output": payload["output"],
             "gate": {
                 "passed": payload["gate"]["passed"],

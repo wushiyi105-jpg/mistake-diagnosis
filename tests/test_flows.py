@@ -1,4 +1,5 @@
 """End-to-end flows across engine, CLI, web and synthetic HTTP evidence."""
+
 from __future__ import annotations
 
 import json

@@ -1,4 +1,5 @@
 """Deterministic statistics tests for mistake_diagnosis."""
+
 from __future__ import annotations
 
 import copy

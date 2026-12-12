@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Mistake Diagnosis</div>
+    <h1>错题不是重做一遍，而是先找到错在哪一步</h1>
+    <p class="muted">程序统计作答、错题、错误率、错因分布与 14 天趋势；模型先查证据，再给薄弱点归因、3-7 次专项练习与复测检查点。</p>
+    <div class="inline">
+      <a class="button primary" href="/workbench">打开工作台</a>
+      <a class="button ghost" href="/method">看统计口径</a>
+    </div>
+  </div>
+  <span class="pill">v{{ version }}</span>
+</div>
+
+<section class="grid summary-grid">
+  <article class="card metric"><span class="kicker">诊断记录</span><strong>{{ summary.reviews }}</strong><p>累计版本数</p></article>
+  <article class="card metric"><span class="kicker">已确认</span><strong>{{ summary.confirmed }}</strong><p>锁定后不再改写</p></article>
+  <article class="card metric"><span class="kicker">平均作答</span><strong>{{ summary.avg_total }}</strong><p>每份诊断样本量</p></article>
+  <article class="card metric"><span class="kicker">门禁</span><strong>{{ gate_checks }}</strong><p>结构 / 数字 / 证据 / 可执行</p></article>
+</section>
+
+<section class="grid two" style="margin-top:18px">
+  <article class="card">
+    <h2>程序负责硬事实</h2>
+    <ul class="bullets">
+      <li>知识点 × 题型作答与错误率，薄弱阈值 45%、至少 4 次作答</li>
+      <li>连续错误 3 题、题型差距 60%、错因聚集 30%</li>
+      <li>近 14 天与更早阶段错误率差值 15 个百分点</li>
+      <li>8 类问题码：5 类阻断 + 3 类提醒</li>
+    </ul>
+  </article>
+  <article class="card">
+    <h2>模型负责归因</h2>
+    <ul class="bullets">
+      <li>用工具查总览、知识点、错因、题型、趋势与问题</li>
+      <li>综述必须逐字引用程序算出的计数与百分比</li>
+      <li>练习计划 3-7 讲、每次 15-40 分钟、总计 90-240 分钟</li>
+      <li>只诊断、不出新题；阻断问题不得被忽略</li>
+    </ul>
+  </article>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <div class="card-head"><h2>最近诊断</h2><a class="pill" href="/workbench">进入工作台</a></div>
+  {% if records %}
+  <div class="list">
+    {% for record in records %}
+    <a class="row" href="/reviews/{{ record.review_id }}">
+      <span><b>{{ record.review_id }}</b> · 作答 {{ record.total }} 次 · 阻断 {{ record.blocking }}</span>
+      <span class="muted">v{{ record.version }} {{ record.status }} {{ record.updated_at }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}<p class="muted">暂无诊断，去工作台载入样例。</p>{% endif %}
+</section>
+{% endblock %}
+

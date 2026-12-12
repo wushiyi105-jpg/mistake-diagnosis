@@ -1,4 +1,5 @@
 """Typer command line for mistake_diagnosis."""
+
 from __future__ import annotations
 
 import json
@@ -9,6 +10,13 @@ import typer
 from rich.console import Console
 
 from mistake_diagnosis import __version__
+from mistake_diagnosis.domain.ai_settings import (
+    apply_env,
+    clear_key,
+    probe_saved,
+    save_settings,
+    settings_view,
+)
 from mistake_diagnosis.domain.engine import (
     CaseValidationError,
     ConfirmedVersionError,
@@ -19,10 +27,12 @@ from mistake_diagnosis.domain.engine import (
     build_draft,
     confirm_diagnosis,
     load_case,
+    run_agent_diagnosis,
     run_diagnosis,
 )
 from mistake_diagnosis.domain.facts import FactsError
 from mistake_diagnosis.domain.model import ModelConfigError, ModelOutputError
+from mistake_diagnosis.domain.plan import PlanError
 from mistake_diagnosis.domain.store import Store
 
 app = typer.Typer(help="错题诊断：重「归因」非「出题」")
@@ -54,6 +64,7 @@ def run(
 ) -> None:
     """Call the runtime model, gate the output and persist the diagnosis."""
     try:
+        apply_env()
         case = load_case(input_path)
         result = run_diagnosis(case, store=Store())
     except (CaseValidationError, FactsError, json.JSONDecodeError, OSError) as exc:
@@ -120,7 +131,9 @@ def revise(
     except GateFailure as exc:
         console.print(f"[red]修订后门禁未通过：{', '.join(exc.gate['failed'])}[/red]")
         raise typer.Exit(5) from exc
-    console.print(f"[green]新版本：{result['digests']['review_id']}（v{result['version']}）[/green]")
+    console.print(
+        f"[green]新版本：{result['digests']['review_id']}（v{result['version']}）[/green]"
+    )
 
 
 @app.command()
@@ -152,12 +165,99 @@ def history() -> None:
 
 
 @app.command()
+def agent(
+    input_path: Annotated[Path, typer.Option("--input", "-i", exists=True, dir_okay=False)],
+    sheet: Annotated[Path | None, typer.Option("--sheet", "-s", dir_okay=False)] = None,
+) -> None:
+    """Run the tool-or-final diagnosis: evidence first, then the gated plan."""
+    try:
+        apply_env()
+        case = load_case(input_path)
+        result = run_agent_diagnosis(case, store=Store())
+    except (CaseValidationError, FactsError, json.JSONDecodeError, OSError) as exc:
+        console.print(f"[red]输入无效：{exc}[/red]")
+        raise typer.Exit(2) from exc
+    except ModelConfigError as exc:
+        console.print(f"[red]模型未配置：{exc}[/red]")
+        raise typer.Exit(3) from exc
+    except ModelOutputError as exc:
+        console.print(f"[red]模型输出不合法：{exc}[/red]")
+        raise typer.Exit(4) from exc
+    except PlanError as exc:
+        console.print(f"[red]规划被拒绝：{exc}[/red]")
+        raise typer.Exit(5) from exc
+    except GateFailure as exc:
+        console.print(f"[red]门禁未通过：{', '.join(exc.gate['failed'])}[/red]")
+        raise typer.Exit(5) from exc
+    if sheet is not None:
+        sheet.parent.mkdir(parents=True, exist_ok=True)
+        sheet.write_text(result["markdown"], encoding="utf-8")
+    plan = result["record"]["payload"]["agent_plan"]
+    console.print(
+        f"[green]诊断完成：{result['digests']['review_id']} · "
+        f"工具 {plan['tool_calls']} 次 / {plan['step_count']} 步[/green]"
+    )
+    console.print(f"门禁 {result['gate']['checks_count']} 项全部通过")
+
+
+@app.command("settings-show")
+def settings_show() -> None:
+    """Show the effective BYOK settings with a masked key."""
+    view = settings_view()
+    console.print(f"source={view['source']} base_url={view['base_url']} model={view['model']}")
+    console.print(f"key={view['key_masked'] or '未配置'} updated={view['updated_at']}")
+
+
+@app.command("settings-set")
+def settings_set(
+    base_url: Annotated[str, typer.Option("--base-url")],
+    model: Annotated[str, typer.Option("--model")],
+    api_key: Annotated[str | None, typer.Option("--api-key")] = None,
+) -> None:
+    """Save BYOK settings; the key is sealed in local SQLite."""
+    try:
+        view = save_settings(base_url, model, api_key)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(2) from exc
+    console.print(
+        f"[green]已保存：{view['base_url']} / {view['model']} / {view['key_masked']}[/green]"
+    )
+
+
+@app.command("settings-clear")
+def settings_clear() -> None:
+    """Remove the stored API key."""
+    view = clear_key()
+    console.print(f"[green]已清除密钥；当前 key={view['key_masked'] or '未配置'}[/green]")
+
+
+@app.command("settings-probe")
+def settings_probe() -> None:
+    """Send one minimal request to verify the saved model connection."""
+    try:
+        result = probe_saved()
+    except ModelConfigError as exc:
+        console.print(f"[red]模型未配置：{exc}[/red]")
+        raise typer.Exit(3) from exc
+    except ModelOutputError as exc:
+        console.print(f"[red]验活失败：{exc}[/red]")
+        raise typer.Exit(4) from exc
+    console.print(f"[green]验活成功：{result['model']}[/green]")
+
+
+@app.command()
 def doctor() -> None:
     """Report package, sample and database availability."""
     sample = Path(__file__).resolve().parents[2] / "examples" / "mistake-diagnosis-case.json"
     console.print(f"package=mistake_diagnosis version={__version__}")
     console.print(f"sample={'ok' if sample.exists() else 'missing'} path={sample}")
     console.print(f"db={Store().path}")
+    view = settings_view()
+    console.print(
+        f"model={'configured' if view['model'] else 'missing'} "
+        f"source={view['source']} key={view['key_masked'] or 'missing'}"
+    )
     if not sample.exists():
         raise typer.Exit(1)
 

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">诊断稿详情</div>
+    <h1 id="detail-title">加载诊断中</h1>
+    <p id="detail-sub" class="muted">复核编号 {{ review_id }}</p>
+  </div>
+  <div class="inline">
+    <button id="export-card" class="button ghost">导出 Markdown</button>
+    <button id="confirm-review" class="button primary">确认并锁定</button>
+  </div>
+</div>
+<div id="detail-error" class="error hidden"></div>
+
+<section class="grid summary-grid">
+  <article class="card metric"><span class="kicker">作答</span><strong id="m-records">—</strong><p>统计窗口内总次数</p></article>
+  <article class="card metric"><span class="kicker">错题</span><strong id="m-wrong">—</strong><p id="m-rate">整体错误率</p></article>
+  <article class="card metric"><span class="kicker">薄弱点</span><strong id="m-weak">—</strong><p>达到阈值并给出归因</p></article>
+  <article class="card metric"><span class="kicker">问题</span><strong id="m-problems">—</strong><p id="m-severity">阻断与提醒</p></article>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <div class="card-head"><h2>诊断结论</h2><span id="detail-badge" class="pill">—</span></div>
+  <div id="summary" class="summary">—</div>
+</section>
+
+<section class="grid two" style="margin-top:18px">
+  <article class="card">
+    <h2>知识点错误率</h2>
+    <div id="points" class="stack"></div>
+  </article>
+  <article class="card">
+    <h2>题型与趋势</h2>
+    <div id="types" class="stack"></div>
+    <div id="trend" class="stack" style="margin-top:12px"></div>
+  </article>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>薄弱点归因</h2>
+  <div id="weaknesses" class="stack"></div>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>专项练习计划</h2>
+  <div style="overflow-x:auto">
+    <table class="table" id="plan-table">
+      <thead><tr><th>讲次</th><th>知识点</th><th>重点</th><th>练法</th><th>分钟</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div id="checkpoints" class="stack" style="margin-top:12px"></div>
+</section>
+
+<section class="grid two" style="margin-top:18px">
+  <article class="card">
+    <h2>错因分布</h2>
+    <div id="causes" class="stack"></div>
+  </article>
+  <article class="card">
+    <h2>程序标记的问题</h2>
+    <div id="problems" class="stack"></div>
+  </article>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>证据规划轨迹</h2>
+  <p class="muted">最多 5 步；final 前必须有成功工具。确认时逐工具重算并比对内容与 SHA。</p>
+  <div id="trace" class="trace"></div>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>门禁与核对信息</h2>
+  <dl class="digests" id="digests"></dl>
+</section>
+{% endblock %}
+{% block scripts %}<script>window.REVIEW_ID = {{ review_id | tojson }};</script><script src="/static/detail.js"></script>{% endblock %}
+

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Reliability</div>
+    <h1>结论可追溯，确认不可逆</h1>
+    <p class="muted">错题统计、证据、门禁和终稿摘要分层落库；任何一层被改动，确认时都会失败。</p>
+  </div>
+  <span class="pill">{{ gate_checks }} 项门禁</span>
+</div>
+
+<section class="grid two">
+  <article class="card">
+    <h2>四层摘要</h2>
+    <ul class="bullets">
+      <li><b>input</b>：原始错题 JSON 规范化后 SHA256</li>
+      <li><b>facts</b>：程序统计结果 SHA256</li>
+      <li><b>plan</b>：工具轨迹、观察 SHA 与计划摘要</li>
+      <li><b>final</b>：input + facts + plan + output + 门禁结果</li>
+    </ul>
+    <p class="muted">复核编号由 final 前 12 位派生，同输入不同模型结果会产生不同编号。</p>
+  </article>
+  <article class="card">
+    <h2>失败路径显式化</h2>
+    <ul class="bullets">
+      <li>模型未配置 → 503，不生成假结果</li>
+      <li>上游超时/非 2xx/坏 JSON → 502</li>
+      <li>final 前无工具 → 409，轨迹保留</li>
+      <li>门禁不过 → 409，附失败检查项</li>
+      <li>确认时统计或轨迹不一致 → 409 篡改拒绝</li>
+    </ul>
+  </article>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>确认流程</h2>
+  <ol class="bullets">
+    <li>模型查证据并收口，终稿过 {{ gate_checks }} 项门禁后入库。</li>
+    <li>用户可对六个键做局部修订，修订后重新过门禁并产生新版本号。</li>
+    <li>确认时重算统计、逐工具重放、重跑门禁，四层摘要全部匹配才锁定。</li>
+    <li>锁定版本不可再编辑；再次确认返回原记录。</li>
+  </ol>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>边界</h2>
+  <p class="muted">这是诊断与练习规划工具，不替代教师判断，不出新题，不承诺分数提升。统计只覆盖输入的作答记录；样本不足时会显式给出提醒而不是下结论。</p>
+</section>
+{% endblock %}

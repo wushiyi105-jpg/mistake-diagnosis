@@ -1,4 +1,5 @@
 """Seven families of gates that verify the model diagnosis against program facts."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -274,9 +275,7 @@ def check_output(output: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any
         kp = _texts(item.get("kp")).strip()
         code = _texts(item.get("cause")).strip()
         kp_causes = {
-            row["cause"]
-            for row in facts["records"]
-            if row["kp"] == kp and row["result"] == "wrong"
+            row["cause"] for row in facts["records"] if row["kp"] == kp and row["result"] == "wrong"
         }
         if code not in kp_causes:
             cause_bad.append(f"{kp}:{code}")
@@ -286,8 +285,7 @@ def check_output(output: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any
     action_missing = [
         str(item.get("session_no"))
         for item in plan
-        if isinstance(item, dict)
-        and not _has_action(item)
+        if isinstance(item, dict) and not _has_action(item)
     ]
     _check(checks, "G5-1", "练习须含动作词", not action_missing, ",".join(action_missing))
 

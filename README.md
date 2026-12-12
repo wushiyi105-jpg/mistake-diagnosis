@@ -4,7 +4,13 @@
 
 ## 当前阶段
 
-阶段 B：运行时模型参与核心任务。程序先统计「知识点 × 题型」错误分布，模型再对错误步骤与分布做薄弱点归因并给出专项练习路径；所有数字由程序计算，模型必须逐字引用，21 项门禁逐项校验后才允许确认。
+阶段 C：在单次模型诊断之上补齐 tool-or-final 证据规划、BYOK、七页 UI 与 85 分自检。模型先查 7 个只读工具（最多 5 步），再输出综述、薄弱点归因、错因分布与 3-7 讲专项练习；所有数字由程序计算并逐字校验，21 项门禁通过后才允许确认。确认时重算统计、逐工具重放并重跑门禁。
+
+## 页面与接口
+
+- 七页：`/`、`/workbench`、`/reviews/{id}`、`/method`、`/assistant`、`/settings`、`/about`
+- 独立执行：`POST /agent/diagnoses`，或 CLI `python -m mistake_diagnosis agent -i case.json`
+- BYOK：设置页或 CLI `settings-set/show/probe/clear`，密钥仅以末四位显示
 
 ## 核心模型任务
 

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Assistant</div>
+    <h1>模型先查证据，再给结论</h1>
+    <p class="muted">每次诊断复用同一套只读工具协议：最多 5 步，必须先成功查到事实，最后一步才允许收口。</p>
+  </div>
+  <span class="pill">tool-or-final</span>
+</div>
+
+<section class="grid two">
+  <article class="card">
+    <h2>7 个只读工具</h2>
+    <ul class="bullets">
+      <li><b>diagnosis_overview</b>：学生、窗口、计数、错误率与问题码</li>
+      <li><b>knowledge_point_detail</b>：某知识点的错误率、薄弱标记与题型矩阵</li>
+      <li><b>cause_detail</b>：某错因的处数、占比与涉及知识点</li>
+      <li><b>type_detail</b>：选择题/填空/解答/应用的单题型错误率</li>
+      <li><b>trend_detail</b>：近 14 天与更早阶段对比</li>
+      <li><b>problem_detail</b>：某问题码的严重度、依据与细节</li>
+      <li><b>source_lookup</b>：来源名称与版本</li>
+    </ul>
+  </article>
+  <article class="card">
+    <h2>为什么先查再答</h2>
+    <p class="muted">模型只拿得到工具实际返回的事实，不能凭训练记忆补齐百分比；每次工具返回都带 observation SHA，收口时的 final 会再次过 21 项门禁。</p>
+    <ul class="bullets">
+      <li>final 前没有成功工具 → 直接拒绝</li>
+      <li>工具参数错误 → 记录失败并继续，不中断</li>
+      <li>确认时逐工具重放，内容或 SHA 不一致 → 拒绝</li>
+      <li>计划摘要写入终稿摘要，编辑后也不能绕过</li>
+    </ul>
+  </article>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>一次真实轨迹（样例）</h2>
+  <div class="trace">
+    <div class="trace-item"><b>第 1 步</b> 查 diagnosis_overview：确认 34 次作答、19 题错、薄弱点与趋势。</div>
+    <div class="trace-item"><b>第 2 步</b> 查 cause_detail(C-SIGN)：确认符号错误 6 处、占 31.6%。</div>
+    <div class="trace-item"><b>第 3 步</b> 查 knowledge_point_detail(K3)：确认 85.7% 错误率与证据题号。</div>
+    <div class="trace-item"><b>第 4 步</b> 收口：综述 + 3 个薄弱点 + 3 讲 90 分钟计划 + 检查点。</div>
+  </div>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <h2>模型只做四件事</h2>
+  <ul class="bullets">
+    <li>解释错因：把程序算出的分布翻译成可理解的归因</li>
+    <li>排优先级：按错误率与阻断问题排序</li>
+    <li>给练习路径：3-7 讲、每讲明确练法与时长</li>
+    <li>给复测检查点：可核查的指标，不承诺提分</li>
+  </ul>
+  <p class="muted">统计、阈值判定、问题码与门禁全部由程序负责；模型不新增题目、不改写数字。</p>
+</section>
+{% endblock %}

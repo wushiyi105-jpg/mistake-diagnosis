@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Workbench</div>
+    <h1>把一份错题记录变成可复核的练习计划</h1>
+    <p class="muted">载入样例或粘贴错题 JSON；模型先查作答、错因、趋势与问题证据，再输出综述、薄弱点归因与练习计划。</p>
+  </div>
+  <span class="pill">v{{ version }}</span>
+</div>
+
+<section class="grid workbench">
+  <article class="card">
+    <div class="card-head"><h2>输入错题记录</h2><span class="pill muted">JSON</span></div>
+    <label class="label" for="case-json">学生、知识点、作答记录与来源</label>
+    <textarea id="case-json" spellcheck="false" placeholder="粘贴错题分析 JSON"></textarea>
+    <div class="inline end">
+      <button id="load-sample" class="button ghost">载入样例</button>
+      <button id="run-agent" class="button primary">查证据并生成诊断</button>
+    </div>
+    <div id="error" class="error hidden"></div>
+  </article>
+
+  <article class="card">
+    <div class="card-head"><h2>生成结果</h2><span id="result-badge" class="pill muted">等待输入</span></div>
+    <div id="review-result" class="result empty">生成后会显示复核编号、作答摘要与诊断稿入口。</div>
+    <div id="plan-summary" class="plan"></div>
+  </article>
+</section>
+
+<section class="card" style="margin-top:18px">
+  <div class="card-head"><h2>历史诊断</h2><span class="muted">按更新时间倒序</span></div>
+  <div id="review-list" class="list">暂无诊断记录。</div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/workbench.js"></script>{% endblock %}

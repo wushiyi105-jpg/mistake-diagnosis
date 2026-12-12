@@ -1,4 +1,5 @@
 """Deterministic statistics over knowledge point x question type mistake records."""
+
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -116,9 +117,7 @@ def _records(facts: dict[str, Any], points: dict[str, dict[str, str]]) -> list[d
 def _kp_rows(
     records: list[dict[str, Any]], points: dict[str, dict[str, str]]
 ) -> list[dict[str, Any]]:
-    stats: dict[str, dict[str, int]] = {
-        key: {"attempts": 0, "errors": 0} for key in points
-    }
+    stats: dict[str, dict[str, int]] = {key: {"attempts": 0, "errors": 0} for key in points}
     for row in records:
         stats[row["kp"]]["attempts"] += 1
         if row["result"] == "wrong":

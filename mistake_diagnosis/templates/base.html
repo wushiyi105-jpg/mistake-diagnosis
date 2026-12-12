@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark">MD</span> 错题诊断</a>
+    <nav>
+      <a href="/workbench">工作台</a>
+      <a href="/method">方法</a>
+      <a href="/assistant">模型助手</a>
+      <a href="/settings">设置</a>
+      <a href="/about">可靠性</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    <span>错因画像与练习计划</span>
+    <span>v{{ version }} · 归因不出题</span>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

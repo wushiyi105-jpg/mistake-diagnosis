@@ -16,6 +16,7 @@ jobs:
         python-version: ["3.10", "3.12"]
     env:
       MISTAKE_DIAGNOSIS_SYNTHETIC_EVIDENCE: evidence/synthetic-http-evidence.json
+      MISTAKE_DIAGNOSIS_AGENT_EVIDENCE: evidence/agent-evidence.json
       MISTAKE_DIAGNOSIS_DB: build/mistake-diagnosis.sqlite3
     steps:
       - name: Checkout
@@ -79,6 +80,25 @@ jobs:
           assert data["sheet_bytes"] > 3000
           print("evidence ok", data["final_sha256"])
           PY
+      - name: Verify agent evidence
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("evidence/agent-evidence.json").read_text(encoding="utf-8"))
+          assert data["model_run_status"] == "model_validated"
+          assert data["tool_calls"] == 3
+          assert data["step_count"] == 4
+          assert data["tools"] == [
+              "diagnosis_overview", "cause_detail", "knowledge_point_detail"
+          ]
+          assert len(data["trace"]) == 4
+          assert all(item["ok"] for item in data["trace"])
+          assert len(data["plan_sha256"]) == 64
+          assert len(data["final_sha256"]) == 64
+          assert data["gate_checks"] == 21
+          print("agent evidence ok", data["review_id"])
+          PY
       - name: Upload JUnit
         if: always()
         uses: actions/upload-artifact@v4
@@ -92,6 +112,13 @@ jobs:
         with:
           name: synthetic-evidence-${{ matrix.python-version }}
           path: evidence/synthetic-http-evidence.json
+          if-no-files-found: warn
+      - name: Upload agent evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-evidence-${{ matrix.python-version }}
+          path: evidence/agent-evidence.json
           if-no-files-found: warn
       - name: Doctor
         run: python -m mistake_diagnosis doctor

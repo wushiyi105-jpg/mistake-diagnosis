@@ -1,4 +1,5 @@
 """Transport and output parsing tests with a synthetic HTTP server."""
+
 from __future__ import annotations
 
 import pytest
@@ -23,7 +24,7 @@ def test_parse_envelope_reads_json_content() -> None:
 
 
 def test_parse_envelope_strips_code_fence() -> None:
-    raw = {"choices": [{"message": {"content": "```json\n{\"a\": 1}\n```"}}]}
+    raw = {"choices": [{"message": {"content": '```json\n{"a": 1}\n```'}}]}
     assert parse_envelope(raw) == {"a": 1}
 
 

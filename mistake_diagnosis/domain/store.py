@@ -1,4 +1,5 @@
 """SQLite persistence for diagnosis versions."""
+
 from __future__ import annotations
 
 import json

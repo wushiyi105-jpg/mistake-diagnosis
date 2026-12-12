@@ -1,4 +1,5 @@
 """Build a gate-passing synthetic model answer from deterministic facts."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -84,9 +85,7 @@ def valid_output(facts: dict[str, Any]) -> dict[str, Any]:
         }
         for row in facts["causes"][:3]
     ]
-    checkpoints = [
-        f"两周后 {row['name']} 限时 10 题，错误率降到 30% 以下" for row in weak
-    ]
+    checkpoints = [f"两周后 {row['name']} 限时 10 题，错误率降到 30% 以下" for row in weak]
     return {
         "summary": summary,
         "weaknesses": weaknesses,

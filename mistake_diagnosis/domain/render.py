@@ -1,4 +1,5 @@
 """Markdown rendering for the mistake diagnosis sheet."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -96,8 +97,7 @@ def render_sheet(
     lines.append("")
     for item in output["weaknesses"]:
         lines.append(
-            f"### {item['kp']} · {CAUSES.get(item['cause'], item['cause'])}"
-            f"（{item['severity']}）"
+            f"### {item['kp']} · {CAUSES.get(item['cause'], item['cause'])}（{item['severity']}）"
         )
         lines.append("")
         lines.append(item["explanation"])
