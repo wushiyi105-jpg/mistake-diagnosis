@@ -86,4 +86,4 @@ tests/          契约、事实、模型、门禁、流程测试
 
 ## 作者
 
-Caspian Rhodes · GitHub @wuCaspian Rhodes105-jpg · BurkhardKellie@outlook.com
+Caspian Rhodes · GitHub @wushiyi105-jpg · BurkhardKellie@outlook.com
