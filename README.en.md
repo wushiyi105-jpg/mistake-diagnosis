@@ -26,4 +26,4 @@ uvicorn mistake_diagnosis.iface.web:app --reload
 
 ## Author
 
-Dazhao · GitHub @wushiyi105-jpg · 17382987315
+Caspian Rhodes · GitHub @wuCaspian Rhodes105-jpg · BurkhardKellie@outlook.com
