@@ -85,6 +85,13 @@ class ModelConfig:
         )
 
 
+def resolve_config() -> ModelConfig:
+    """Resolve the live environment/SQLite configuration at call time."""
+    from mistake_diagnosis.domain import ai_settings
+
+    return ai_settings.effective_config()
+
+
 def build_messages(facts: dict[str, Any]) -> list[dict[str, str]]:
     """Build a single-shot prompt that carries the deterministic facts."""
     system = SYSTEM_PROMPT.format(
@@ -128,14 +135,14 @@ class HttpTransport:
             {"model": self.config.model, "messages": messages, "temperature": 0},
             ensure_ascii=False,
         ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if self.config.api_key:
+            headers["Authorization"] = f"Bearer {self.config.api_key}"
         request = urllib.request.Request(
             f"{self.config.base_url}/chat/completions",
             data=body,
             method="POST",
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.config.api_key}",
-            },
+            headers=headers,
         )
         self.requests += 1
         try:
@@ -233,7 +240,8 @@ def chat_json(
     transport: HttpTransport | None = None,
 ) -> dict[str, Any]:
     """One model decision through the same explicit failure path."""
-    cfg = config or ModelConfig.from_env()
+    cfg = config or (getattr(transport, "config", None) if transport else None)
+    cfg = cfg or resolve_config()
     client = transport or HttpTransport(cfg)
     return client.complete(messages)
 
@@ -293,7 +301,8 @@ def probe_model(
     config: ModelConfig | None = None,
     transport: HttpTransport | None = None,
 ) -> dict[str, Any]:
-    cfg = config or ModelConfig.from_env()
+    cfg = config or (getattr(transport, "config", None) if transport else None)
+    cfg = cfg or resolve_config()
     data = chat_json(
         [{"role": "user", "content": '只输出一个 JSON 对象：{"ok": true}'}],
         config=cfg,

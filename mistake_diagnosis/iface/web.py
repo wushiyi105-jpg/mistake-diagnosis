@@ -51,20 +51,28 @@ def _page(request: Request, name: str, title: str, **extra: Any) -> HTMLResponse
 
 
 def _record_json(record: dict[str, Any]) -> dict[str, Any]:
-    plan = record["payload"].get("agent_plan")
+    payload = record["payload"]
+    plan = payload.get("agent_plan")
     return {
         "review_id": record["review_id"],
         "case_id": record["case_id"],
         "version": record["version"],
         "status": record["status"],
+        "stage": payload.get("stage"),
         "total": record["total"],
         "blocking": record["blocking"],
         "updated_at": record["updated_at"],
-        "digests": record["payload"]["digests"],
-        "output": record["payload"]["output"],
-        "gate": record["payload"]["gate"],
-        "facts": record["payload"]["facts"],
+        "digests": payload["digests"],
+        "output": payload["output"],
+        "original_output": payload.get("original_output"),
+        "model_output": payload.get("model_output"),
+        "edited": bool(payload.get("edited")),
+        "edit_log": payload.get("edit_log", []),
+        "edits": payload.get("edit_log", []),
+        "gate": payload["gate"],
+        "facts": payload["facts"],
         "agent_plan": plan,
+        "model_meta": payload.get("model_meta"),
         "markdown": record["markdown"],
     }
 
@@ -152,6 +160,7 @@ def create_diagnosis(case: dict[str, Any]) -> JSONResponse:
         {
             "review_id": result["digests"]["review_id"],
             "status": result["status"],
+            "stage": result["record"]["payload"]["stage"],
             "version": result["version"],
             "gate": result["gate"],
             "digests": result["digests"],

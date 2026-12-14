@@ -13,18 +13,29 @@ function clearError() {
   $("settings-error").classList.add("hidden");
 }
 
+function sourceLabel(source) {
+  return ({
+    database: "数据库",
+    environment: "环境变量",
+    mixed: "混合来源",
+    unset: "未配置",
+  })[source] || source || "未配置";
+}
+
 function render(data) {
   const settings = data.settings || data;
+  const sources = settings.sources || {};
   $("base-url").value = settings.base_url || "";
   $("model").value = settings.model || "";
   $("db-path").textContent = data.database || "SQLite";
-  $("settings-state").textContent = settings.source === "database" ? "数据库生效" : "环境变量生效";
+  $("settings-state").textContent = sourceLabel(settings.source);
   $("settings-state").classList.remove("muted");
   $("settings-view").innerHTML = `
-    <dt>来源</dt><dd>${esc(settings.source)}</dd>
-    <dt>接口</dt><dd>${esc(settings.base_url || "未配置")}</dd>
-    <dt>模型</dt><dd>${esc(settings.model || "未配置")}</dd>
-    <dt>密钥</dt><dd>${esc(settings.key_masked || "未配置")}</dd>
+    <dt>整体来源</dt><dd>${esc(sourceLabel(settings.source))}</dd>
+    <dt>接口</dt><dd>${esc(settings.base_url || "未配置")} <span class="muted">(${esc(sourceLabel(sources.LLM_BASE_URL))})</span></dd>
+    <dt>模型</dt><dd>${esc(settings.model || "未配置")} <span class="muted">(${esc(sourceLabel(sources.LLM_MODEL))})</span></dd>
+    <dt>密钥</dt><dd>${esc(settings.key_masked || "未配置")} <span class="muted">(${esc(sourceLabel(sources.LLM_API_KEY))})</span></dd>
+    <dt>保存值</dt><dd>${esc(settings.saved?.base_url || "—")} / ${esc(settings.saved?.model || "—")} / ${esc(settings.saved?.key_masked || "未保存")}</dd>
     <dt>更新时间</dt><dd>${esc(settings.updated_at || "—")}</dd>`;
 }
 

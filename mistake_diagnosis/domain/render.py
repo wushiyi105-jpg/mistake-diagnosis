@@ -150,8 +150,12 @@ def render_sheet(
     lines.append("")
     lines.append(f"- 输入摘要：`{digests['input_sha256']}`")
     lines.append(f"- 事实摘要：`{digests['facts_sha256']}`")
+    lines.append(f"- 原模型稿摘要：`{digests.get('original_output_sha256', '')}`")
+    lines.append(f"- 当前稿摘要：`{digests.get('model_output_sha256', '')}`")
+    lines.append(f"- 编辑终稿摘要：`{digests.get('edited_output_sha256') or '—'}`")
     lines.append(f"- 成稿摘要：`{digests['final_sha256']}`")
     lines.append(f"- 诊断编号：`{digests['review_id']}`")
+    lines.append(f"- 编辑条数：{digests.get('edit_count', 0)}")
     lines.append("")
     lines.append("> 统计与判定由程序确定性计算；模型只做归因与练习路径，数字以程序为准。")
     return "\n".join(lines) + "\n"

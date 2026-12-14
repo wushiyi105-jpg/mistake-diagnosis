@@ -72,6 +72,9 @@ function render() {
     <dt>门禁</dt><dd>${gate.checks_count || 21} 项 / ${gate.passed ? "全部通过" : `失败 ${esc(gate.failed.join("、"))}`}</dd>
     <dt>input</dt><dd>${esc(digests.input_sha256)}</dd>
     <dt>facts</dt><dd>${esc(digests.facts_sha256)}</dd>
+    <dt>原稿</dt><dd>${esc(digests.original_output_sha256 || "—")}</dd>
+    <dt>当前稿</dt><dd>${esc(digests.model_output_sha256 || "—")}</dd>
+    <dt>编辑终稿</dt><dd>${esc(digests.edited_output_sha256 || "—")}（${esc(digests.edit_count || 0)} 条）</dd>
     <dt>plan</dt><dd>${esc(digests.plan_sha256 || "—")}</dd>
     <dt>final</dt><dd>${esc(digests.final_sha256)}</dd>`;
 }

@@ -47,6 +47,8 @@ class ModelState:
         self.requests = 0
         self.raw_body: bytes = b""
         self.last_messages: list[dict[str, str]] = []
+        self.last_body: dict[str, Any] | None = None
+        self.last_headers: dict[str, str] = {}
 
     def enqueue(self, *payloads: dict[str, Any]) -> None:
         self.queue.extend(payloads)
@@ -57,14 +59,18 @@ def model_state() -> ModelState:
     return ModelState()
 
 
-@pytest.fixture()
-def model_server(model_state: ModelState) -> Iterator[str]:
+def handler_for(model_state: ModelState) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
             length = int(self.headers.get("Content-Length", "0"))
             body = self.rfile.read(length)
             model_state.requests += 1
             model_state.raw_body = body
+            model_state.last_headers = dict(self.headers.items())
+            try:
+                model_state.last_body = json.loads(body.decode("utf-8"))
+            except (KeyError, json.JSONDecodeError, UnicodeDecodeError):
+                model_state.last_body = None
             try:
                 model_state.last_messages = json.loads(body.decode("utf-8"))["messages"]
             except (KeyError, json.JSONDecodeError):
@@ -85,7 +91,12 @@ def model_server(model_state: ModelState) -> Iterator[str]:
         def log_message(self, *_args: Any) -> None:
             return
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    return Handler
+
+
+@pytest.fixture()
+def model_server(model_state: ModelState) -> Iterator[str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(model_state))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

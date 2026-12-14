@@ -11,7 +11,6 @@ from rich.console import Console
 
 from mistake_diagnosis import __version__
 from mistake_diagnosis.domain.ai_settings import (
-    apply_env,
     clear_key,
     probe_saved,
     save_settings,
@@ -64,7 +63,6 @@ def run(
 ) -> None:
     """Call the runtime model, gate the output and persist the diagnosis."""
     try:
-        apply_env()
         case = load_case(input_path)
         result = run_diagnosis(case, store=Store())
     except (CaseValidationError, FactsError, json.JSONDecodeError, OSError) as exc:
@@ -171,7 +169,6 @@ def agent(
 ) -> None:
     """Run the tool-or-final diagnosis: evidence first, then the gated plan."""
     try:
-        apply_env()
         case = load_case(input_path)
         result = run_agent_diagnosis(case, store=Store())
     except (CaseValidationError, FactsError, json.JSONDecodeError, OSError) as exc:
@@ -204,8 +201,16 @@ def agent(
 def settings_show() -> None:
     """Show the effective BYOK settings with a masked key."""
     view = settings_view()
+    sources = view.get("sources", {})
     console.print(f"source={view['source']} base_url={view['base_url']} model={view['model']}")
     console.print(f"key={view['key_masked'] or '未配置'} updated={view['updated_at']}")
+    console.print(
+        "fields="
+        + " ".join(
+            f"{name}:{sources.get(name, 'unset')}"
+            for name in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY")
+        )
+    )
 
 
 @app.command("settings-set")

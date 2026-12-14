@@ -10,7 +10,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from mistake_diagnosis.domain.ai_settings import apply_env, save_settings, settings_view
+from mistake_diagnosis.domain.ai_settings import (
+    clear_key,
+    effective_config,
+    save_settings,
+    settings_view,
+)
 from mistake_diagnosis.domain.engine import (
     TamperError,
     confirm_diagnosis,
@@ -165,12 +170,21 @@ def test_web_agent_without_model_returns_502(db: Path, monkeypatch: pytest.Monke
     assert response.status_code == 502
 
 
-def test_settings_mask_and_env_overlay(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_mask_and_field_level_env(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
     view = save_settings("https://api.example.com/v1", "glm-4.6", "sk-test-123456")
     assert view["source"] == "database"
     assert view["key_masked"] == "••••3456"
     assert "sk-test" not in json.dumps(view)
-    monkeypatch.delenv("LLM_API_KEY", raising=False)
-    apply_env()
-    assert os.environ["LLM_API_KEY"] == "sk-test-123456"
-    assert settings_view()["has_key"] is True
+    monkeypatch.setenv("LLM_MODEL", "env-model")
+    resolved = effective_config()
+    assert resolved.base_url == "https://api.example.com/v1"
+    assert resolved.model == "env-model"
+    assert resolved.api_key == "sk-test-123456"
+    assert settings_view()["sources"]["LLM_MODEL"] == "environment"
+    monkeypatch.delenv("LLM_MODEL")
+    cleared = clear_key()
+    assert cleared["saved"]["key_masked"] == ""
+    assert cleared["key_masked"] == ""
+    assert settings_view()["has_key"] is False
