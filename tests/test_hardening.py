@@ -99,6 +99,7 @@ def test_confirm_rejects_case_meta_and_markdown_tamper(
 
     case_tampered = copy.deepcopy(stored)
     case_tampered["payload"]["case"]["facts"]["records"][0]["result"] = "correct"
+    case_tampered["payload"]["case"]["facts"]["records"][0]["cause"] = None
     Store(db).upsert(case_tampered, case_tampered["markdown"], case_tampered["edits"])
     with pytest.raises(TamperError, match="不一致"):
         confirm_diagnosis(case_tampered["review_id"], store=Store(db))

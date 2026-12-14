@@ -627,9 +627,24 @@ def apply_edits(
         output = parse_output(output)
     except ModelOutputError as exc:
         raise EditsRejected(str(exc)) from exc
-    if output == base:
-        return stored
     facts = payload["facts"]
+    if output == base:
+        return {
+            "case": payload["case"],
+            "facts": facts,
+            "output": base,
+            "original_output": payload["original_output"],
+            "model_output": base,
+            "gate": payload["gate"],
+            "markdown": stored["markdown"],
+            "markdown_sha256": payload["digests"]["markdown_sha256"],
+            "digests": payload["digests"],
+            "record": stored,
+            "review_id": stored["review_id"],
+            "version": stored["version"],
+            "status": stored["status"],
+            "edits": payload.get("edit_log", []),
+        }
     gate = check_output(output, facts)
     if not gate["passed"]:
         raise GateFailure(gate)
